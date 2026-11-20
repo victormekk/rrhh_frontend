@@ -4,6 +4,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { useAguinaldoStore } from '../../stores/aguinaldo'
 import { useAuthStore } from '../../stores/auth'
 import { useToast } from '../../composables/useToast'
+import { useRefrescoAlVolver } from '../../composables/useRefrescoAlVolver'
 import { sanitizarNombreArchivo, descargarBlob } from '../../utils/archivos'
 import LoadingSpinner from '../../components/LoadingSpinner.vue'
 
@@ -32,6 +33,14 @@ const esCerrada = computed(() => detalle.value?.estado === 'Cerrado')
 // Se puede modificar si está abierta y el rol tiene permiso de editar planillas especiales.
 const authStore = useAuthStore()
 const editable  = computed(() => !esCerrada.value && authStore.puede('aguinaldo.editar'))
+
+// Anticipos registrados en Ingresos/Deducciones que se cargaron solos en este lote.
+function programados(idEmpleado) {
+  return detalle.value?.anticipos_programados?.[idEmpleado] ?? []
+}
+function textoProgramados(idEmpleado) {
+  return programados(idEmpleado).map(a => `${a.concepto}: L ${fmt(a.monto)}`).join(' · ')
+}
 
 // ── Agrupación por departamento, igual que en las planillas de pago ─────────
 const CAMPOS_SUMABLES_FIJOS  = ['dias_trabajados', 'salario_base', 'anticipo', 'total_aguinaldo']
@@ -154,6 +163,12 @@ async function guardarModal() {
 // ── Cerrar aguinaldo ─────────────────────────────────────────────
 const showConfirmCerrar = ref(false)
 
+// Al volver a la pestaña se traen los datos de nuevo (ej. un anticipo cancelado en
+// Ingresos/Deducciones), salvo con un modal abierto.
+useRefrescoAlVolver(() => store.fetchDetalle(nombre.value), {
+  ocupado: () => modal.open || modalLoading.value || showConfirmCerrar.value || cerrando.value,
+})
+
 function abrirConfirmCerrar() {
   showConfirmCerrar.value = true
 }
@@ -214,7 +229,7 @@ function fmt(val) {
 
   <div v-else-if="detalle">
     <!-- Header -->
-    <div class="flex items-start justify-between mb-6">
+    <div class="mb-6">
       <div class="flex items-center gap-3">
         <button @click="router.push({ path: '/aguinaldo', query: { concepto: detalle.concepto, tipo: detalle.tipo_aguinaldo } })" class="text-slate-400 hover:text-slate-600 transition">
           <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" class="w-5 h-5">
@@ -234,7 +249,8 @@ function fmt(val) {
           </p>
         </div>
       </div>
-      <div class="flex flex-wrap justify-end gap-2">
+      <!-- Botones en su propia barra, desde la izquierda: al no caber en una línea bajan sin dejar hueco -->
+      <div class="flex flex-wrap gap-2 mt-4 empty:hidden *:whitespace-nowrap">
         <template v-if="authStore.puede('aguinaldo.exportar')">
         <button
           @click="exportar('pdf')"
@@ -293,11 +309,12 @@ function fmt(val) {
           </button>
         </div>
         </template>
+        <!-- Cerrar va al extremo derecho, separado de los demás, para no presionarlo por error -->
         <button
           v-if="!esCerrada && authStore.puede('aguinaldo.cerrar')"
           @click="abrirConfirmCerrar"
           :disabled="cerrando"
-          class="flex items-center gap-2 bg-slate-700 hover:bg-slate-800 disabled:opacity-60 text-white text-sm font-semibold px-4 py-2 rounded-lg transition"
+          class="ml-auto flex items-center gap-2 bg-slate-700 hover:bg-slate-800 disabled:opacity-60 text-white text-sm font-semibold px-4 py-2 rounded-lg transition"
         >
           <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" class="w-4 h-4">
             <path stroke-linecap="round" stroke-linejoin="round" d="M16.5 10.5V6.75a4.5 4.5 0 10-9 0v3.75m-.75 11.25h10.5a2.25 2.25 0 002.25-2.25v-6.75a2.25 2.25 0 00-2.25-2.25H6.75a2.25 2.25 0 00-2.25 2.25v6.75a2.25 2.25 0 002.25 2.25z" />
@@ -339,7 +356,10 @@ function fmt(val) {
                 <td class="px-4 py-2.5 text-center text-slate-600 text-xs">{{ formatDate(f.fecha_inicio) }}</td>
                 <td class="px-4 py-2.5 text-center text-slate-700 whitespace-nowrap">{{ fmt(f.salario_base) }}</td>
                 <td class="px-4 py-2.5 text-center text-slate-700">{{ f.dias_trabajados }}</td>
-                <td class="px-4 py-2.5 text-center text-amber-600 whitespace-nowrap">{{ fmt(f.anticipo) }}</td>
+                <td class="px-4 py-2.5 text-center text-amber-600 whitespace-nowrap" :title="programados(f.id_empleado).length ? `Desde Ingresos/Deducciones — ${textoProgramados(f.id_empleado)}` : null">
+                  {{ fmt(f.anticipo) }}
+                  <span v-if="programados(f.id_empleado).length" class="block text-[10px] text-violet-600">programado</span>
+                </td>
                 <td class="px-4 py-2.5 text-center font-semibold text-slate-800 whitespace-nowrap">{{ fmt(f.total_aguinaldo) }}</td>
                 <td v-if="editable" class="px-4 py-2.5 text-center">
                   <button @click="abrirModalFijo(f)" class="p-1.5 text-slate-400 hover:text-blue-600 hover:bg-blue-50 rounded transition" title="Editar">
@@ -420,7 +440,10 @@ function fmt(val) {
                     {{ e.dias_promedio }}
                   </button>
                 </td>
-                <td class="px-4 py-2.5 text-center text-amber-600 whitespace-nowrap">{{ fmt(e.anticipos) }}</td>
+                <td class="px-4 py-2.5 text-center text-amber-600 whitespace-nowrap" :title="programados(e.id_empleado).length ? `Desde Ingresos/Deducciones — ${textoProgramados(e.id_empleado)}` : null">
+                  {{ fmt(e.anticipos) }}
+                  <span v-if="programados(e.id_empleado).length" class="block text-[10px] text-violet-600">programado</span>
+                </td>
                 <td class="px-4 py-2.5 text-center font-semibold text-slate-800 whitespace-nowrap">{{ fmt(e.total_aguinaldo) }}</td>
                 <td v-if="editable" class="px-4 py-2.5 text-center">
                   <button @click="abrirModalExtra(e)" class="p-1.5 text-slate-400 hover:text-blue-600 hover:bg-blue-50 rounded transition" title="Editar">
@@ -542,6 +565,10 @@ function fmt(val) {
             <div>
               <label class="label">Anticipo (L)</label>
               <input v-model.number="modalForm.anticipo" type="text" inputmode="decimal" class="input" />
+              <p v-if="programados(modal.registro?.id_empleado).length" class="text-xs text-violet-700 mt-1">
+                Incluye anticipo de Ingresos/Deducciones ({{ textoProgramados(modal.registro.id_empleado) }}). Si lo quita, al cerrar
+                no contará como descontado y quedará pendiente.
+              </p>
             </div>
             <div class="bg-blue-50 rounded-lg p-3 text-sm">
               <span class="text-slate-500">Total calculado:</span>
@@ -575,6 +602,10 @@ function fmt(val) {
             <div>
               <label class="label">Anticipos (L)</label>
               <input v-model.number="modalForm.anticipos" type="text" inputmode="decimal" class="input" />
+              <p v-if="programados(modal.registro?.id_empleado).length" class="text-xs text-violet-700 mt-1">
+                Incluye anticipo de Ingresos/Deducciones ({{ textoProgramados(modal.registro.id_empleado) }}). Si lo quita, al cerrar
+                no contará como descontado y quedará pendiente.
+              </p>
             </div>
             <div class="bg-blue-50 rounded-lg p-3 text-sm space-y-1">
               <div>

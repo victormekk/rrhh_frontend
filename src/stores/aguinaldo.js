@@ -28,7 +28,8 @@ export const useAguinaldoStore = defineStore('aguinaldo', () => {
 
   async function crear(payload) {
     const { data } = await api.post('/aguinaldo', payload)
-    success('Planilla generada.')
+    const n = data.anticipos_cargados ?? 0
+    success(n ? `Planilla generada. Se descontaron ${n} anticipo${n === 1 ? '' : 's'} de Ingresos/Deducciones.` : 'Planilla generada.')
     return data
   }
 

@@ -4,6 +4,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { usePlanillasStore } from '../../stores/planillas'
 import { useAuthStore } from '../../stores/auth'
 import { useToast } from '../../composables/useToast'
+import { useRefrescoAlVolver } from '../../composables/useRefrescoAlVolver'
 import { sanitizarNombreArchivo, descargarBlob } from '../../utils/archivos'
 
 const route   = useRoute()
@@ -348,6 +349,14 @@ async function aplicarMarcas() {
 // ── Acciones generales ────────────────────────────────────────────────────────
 const showConfirmCerrar = ref(false)
 
+// Al volver a la pestaña se traen los datos de nuevo (préstamos cancelados, empleados
+// dados de baja o agregados desde otra pantalla), salvo con un modal abierto o una
+// celda a medio escribir.
+useRefrescoAlVolver(() => store.fetchPlanilla(route.params.id), {
+  ocupado: () => modalHoras.abierto || modalMonto.abierto || marcas.abierto || showConfirmCerrar.value
+    || state.cerrando || Object.keys(borradores).length > 0,
+})
+
 function abrirConfirmCerrar() {
   showConfirmCerrar.value = true
 }
@@ -455,7 +464,7 @@ function fmtDate(d) {
 
     <template v-else-if="store.planilla">
       <!-- Info bar -->
-      <div class="bg-white rounded-xl border border-gray-200 p-4 mb-5 flex flex-wrap gap-6 items-center justify-between">
+      <div class="bg-white rounded-xl border border-gray-200 p-4 mb-5">
         <div class="flex flex-wrap gap-6 text-sm">
           <div>
             <span class="text-slate-400">Tipo</span>
@@ -482,7 +491,8 @@ function fmtDate(d) {
             </p>
           </div>
         </div>
-        <div class="flex flex-wrap justify-end gap-2 *:whitespace-nowrap">
+        <!-- Botones en su propia barra, desde la izquierda: al no caber en una línea bajan sin dejar hueco -->
+        <div class="flex flex-wrap gap-2 mt-4 pt-4 border-t border-slate-100 empty:hidden *:whitespace-nowrap">
           <template v-if="authStore.puede('planillas.exportar')">
           <button
             @click="exportarPdf"
@@ -590,8 +600,8 @@ function fmtDate(d) {
             Actualizar marcas
           </button>
 
-          <!-- Cerrar va al final y separado de los demás botones, para no presionarlo por error -->
-          <div v-if="!esCerrada && authStore.puede('planillas.cerrar')" class="flex items-center pl-4 ml-2 border-l border-slate-200">
+          <!-- Cerrar va al extremo derecho, separado de los demás botones, para no presionarlo por error -->
+          <div v-if="!esCerrada && authStore.puede('planillas.cerrar')" class="ml-auto pl-4">
             <button
               @click="abrirConfirmCerrar"
               :disabled="state.cerrando"

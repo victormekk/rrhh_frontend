@@ -22,6 +22,11 @@ export const useEmpleadosStore = defineStore('empleados', () => {
     }
   }
 
+  // El backend lo agrega o lo quita de las planillas de pago abiertas; se avisa cuál.
+  function conPlanillas(mensaje, planillas) {
+    return planillas ? `${mensaje} ${planillas}` : mensaje
+  }
+
   async function fetchEmpleado(id) {
     const { data } = await api.get(`/empleados/${id}`)
     empleado.value = data
@@ -30,13 +35,13 @@ export const useEmpleadosStore = defineStore('empleados', () => {
 
   async function createEmpleado(payload) {
     const { data } = await api.post('/empleados', payload)
-    success('Empleado registrado exitosamente.')
+    success(conPlanillas('Empleado registrado exitosamente.', data.planillas))
     return data
   }
 
   async function updateEmpleado(id, payload) {
     const { data } = await api.put(`/empleados/${id}`, payload)
-    success('Empleado actualizado.')
+    success(conPlanillas('Empleado actualizado.', data.planillas))
     return data
   }
 
@@ -56,14 +61,14 @@ export const useEmpleadosStore = defineStore('empleados', () => {
   // ── Historial laboral ──────────────────────────────────────────────────────
   // Dar de baja: { fecha_cese, motivo_cese, liquidacion, observaciones }
   async function darDeBaja(id, payload) {
-    await api.post(`/empleados/${id}/cese`, payload)
-    success('Empleado dado de baja.')
+    const { data } = await api.post(`/empleados/${id}/cese`, payload)
+    success(conPlanillas('Empleado dado de baja.', data.planillas))
   }
 
   // Reintegro: { fecha_inicio, tipo_contrato, motivo }
   async function reintegrar(id, payload) {
-    await api.post(`/empleados/${id}/reintegro`, payload)
-    success('Empleado reintegrado.')
+    const { data } = await api.post(`/empleados/${id}/reintegro`, payload)
+    success(conPlanillas('Empleado reintegrado.', data.planillas))
   }
 
   async function fetchHistorial(id) {

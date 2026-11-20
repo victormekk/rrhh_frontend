@@ -8,6 +8,17 @@ import { useToast } from '../composables/useToast'
 export const useIngresosDeduccionesStore = defineStore('ingresosDeducciones', () => {
   const { success } = useToast()
 
+  // Dice si ya quedó cargado en una planilla abierta (quincenal o de aguinaldo/catorceavo).
+  function mensajeAnticipo(r) {
+    const anticipo = r.aplica_en === 'Aguinaldo' || r.aplica_en === 'Catorceavo'
+    if (anticipo) {
+      return r.cargado_en
+        ? `Anticipo guardado y descontado en la planilla "${r.cargado_en}".`
+        : `Anticipo guardado. Se descontará al generar la planilla de ${r.aplica_en}.`
+    }
+    return r.cargado_en ? `Registro guardado y cargado en la planilla abierta "${r.cargado_en}".` : null
+  }
+
   const registros  = ref([])
   const pagination = ref(null)
   const loading    = ref(false)
@@ -35,13 +46,13 @@ export const useIngresosDeduccionesStore = defineStore('ingresosDeducciones', ()
 
   async function createRegistro(payload) {
     const { data } = await api.post('/ingresos-deducciones', payload)
-    success('Registro guardado. Se cargará solo en las próximas planillas.')
+    success(mensajeAnticipo(data) ?? 'Registro guardado. Se cargará solo en las próximas planillas.')
     return data
   }
 
   async function updateRegistro(id, payload) {
     const { data } = await api.put(`/ingresos-deducciones/${id}`, payload)
-    success('Registro actualizado.')
+    success(mensajeAnticipo(data) ?? 'Registro actualizado.')
     return data
   }
 

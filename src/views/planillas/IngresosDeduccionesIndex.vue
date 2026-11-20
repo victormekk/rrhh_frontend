@@ -28,6 +28,15 @@ const NOMBRE_COLUMNA = Object.fromEntries(
   [...COLUMNAS.Ingreso, ...COLUMNAS.Deduccion].map(c => [c.valor, c.nombre])
 )
 
+// Dónde se descuenta una deducción: en las planillas quincenales o, como anticipo,
+// completa y una sola vez en la planilla de Aguinaldo o de Catorceavo.
+const DESTINOS = [
+  { valor: 'Planilla',   nombre: 'Planilla quincenal' },
+  { valor: 'Aguinaldo',  nombre: 'Aguinaldo' },
+  { valor: 'Catorceavo', nombre: 'Catorceavo' },
+]
+const esAnticipoReg = r => r.aplica_en === 'Aguinaldo' || r.aplica_en === 'Catorceavo'
+
 // ── filtros ───────────────────────────────────────────────────────────────────
 const filtroSearch = ref('')
 const filtroTipo   = ref('')
@@ -77,6 +86,7 @@ function formVacio() {
   return {
     id_empleado:  null,
     tipo:         'Deduccion',
+    aplica_en:    'Planilla',
     concepto:     '',
     columna:      'otras_deducciones',
     monto:        '',
@@ -91,13 +101,32 @@ function formVacio() {
 const form = ref(formVacio())
 
 const columnasDelTipo = computed(() => COLUMNAS[form.value.tipo])
-// Con cuotas ya cargadas en planillas no se cambia el empleado ni el tipo (el backend también lo bloquea).
-const bloqueado = computed(() => (editando.value?.aplicaciones_count ?? 0) > 0)
+const esAnticipo = computed(() => form.value.tipo === 'Deduccion' && form.value.aplica_en !== 'Planilla')
+// Con cuotas ya cargadas en planillas no se cambia el empleado, el tipo ni dónde se
+// descuenta (el backend también lo bloquea). Lo que solo está pendiente en una
+// planilla abierta sí se puede cambiar: se saca y se vuelve a cargar.
+const bloqueado = computed(() => {
+  const r = editando.value
+  if (!r) return false
+  return r.cuotas_pagadas > 0
+})
 
 function elegirTipo(tipo) {
   if (bloqueado.value) return
   form.value.tipo    = tipo
   form.value.columna = COLUMNAS[tipo][0].valor
+  if (tipo === 'Ingreso') form.value.aplica_en = 'Planilla'
+}
+
+function elegirDestino(destino) {
+  if (bloqueado.value) return
+  const anterior = form.value.aplica_en
+  form.value.aplica_en = destino
+  // Sugiere el concepto si está vacío o era la sugerencia anterior.
+  const sugerido = d => `Anticipo de ${d.toLowerCase()}`
+  if (!form.value.concepto.trim() || form.value.concepto === sugerido(anterior)) {
+    form.value.concepto = destino === 'Planilla' ? '' : sugerido(destino)
+  }
 }
 
 // Resumen del plan, ej. "Total L 12,000.00 en 24 quincenas (unos 12 meses)".
@@ -105,6 +134,9 @@ const resumenPlan = computed(() => {
   const monto  = Number(form.value.monto)
   const cuotas = Number(form.value.total_cuotas)
   if (!(monto > 0)) return ''
+  if (esAnticipo.value) {
+    return `Se descuentan L ${fmt(monto)} completos, una sola vez, en la columna Anticipo de la próxima planilla de ${form.value.aplica_en}. Si ya hay una abierta, se carga ahí de inmediato.`
+  }
   const porMes = form.value.frecuencia === 'Quincenal' ? 'cada quincena' : 'cada mes'
   if (!form.value.con_cuotas) return `L ${fmt(monto)} ${porMes}, hasta que se pause o cancele.`
   if (!(cuotas > 0)) return ''
@@ -161,13 +193,14 @@ function abrirEditar(r) {
   form.value = {
     id_empleado:  r.id_empleado,
     tipo:         r.tipo,
+    aplica_en:    r.aplica_en ?? 'Planilla',
     concepto:     r.concepto,
-    columna:      r.columna,
+    columna:      esAnticipoReg(r) ? 'otras_deducciones' : r.columna,
     monto:        Number(r.monto),
-    frecuencia:   r.frecuencia,
+    frecuencia:   esAnticipoReg(r) ? 'Quincenal' : r.frecuencia,
     quincena_mes: r.quincena_mes ?? 1,
-    con_cuotas:   r.total_cuotas !== null,
-    total_cuotas: r.total_cuotas ?? '',
+    con_cuotas:   esAnticipoReg(r) ? true : r.total_cuotas !== null,
+    total_cuotas: esAnticipoReg(r) ? '' : (r.total_cuotas ?? ''),
     fecha_inicio: String(r.fecha_inicio).slice(0, 10),
     observacion:  r.observacion ?? '',
   }
@@ -185,12 +218,21 @@ async function guardar() {
   if (!f.id_empleado)                        { errorModal.value = 'Seleccione un empleado.'; return }
   if (!f.concepto.trim())                    { errorModal.value = 'Escriba el concepto.'; return }
   if (!(Number(f.monto) > 0))                { errorModal.value = 'El monto debe ser mayor que cero.'; return }
-  if (f.con_cuotas && !(Number(f.total_cuotas) >= 1)) { errorModal.value = 'Indique cuántas cuotas son.'; return }
-  if (!f.fecha_inicio)                       { errorModal.value = 'Indique desde cuándo aplica.'; return }
+  if (!esAnticipo.value && f.con_cuotas && !(Number(f.total_cuotas) >= 1)) { errorModal.value = 'Indique cuántas cuotas son.'; return }
+  if (!f.fecha_inicio)                       { errorModal.value = esAnticipo.value ? 'Indique la fecha del anticipo.' : 'Indique desde cuándo aplica.'; return }
 
-  const payload = {
+  const payload = esAnticipo.value ? {
+    id_empleado:  f.id_empleado,
+    tipo:         'Deduccion',
+    aplica_en:    f.aplica_en,
+    concepto:     f.concepto.trim(),
+    monto:        Number(f.monto),
+    fecha_inicio: f.fecha_inicio,
+    observacion:  f.observacion.trim() || null,
+  } : {
     id_empleado:  f.id_empleado,
     tipo:         f.tipo,
+    aplica_en:    'Planilla',
     concepto:     f.concepto.trim(),
     columna:      f.columna,
     monto:        Number(f.monto),
@@ -237,8 +279,8 @@ async function verHistorial(r) {
 const confirmar = ref({ abierto: false, accion: null, registro: null, trabajando: false })
 
 const TEXTOS_CONFIRMAR = {
-  Pausado:   { titulo: 'Pausar registro',   aviso: 'No se cargará en las planillas hasta que lo reanude. No cuenta como cuota pagada.', boton: 'Sí, pausar',   color: 'bg-amber-600 hover:bg-amber-700' },
-  Cancelado: { titulo: 'Cancelar registro', aviso: 'Deja de cargarse para siempre (por ejemplo, si ya pagó el préstamo completo). Se conserva el historial.', boton: 'Sí, cancelar', color: 'bg-red-600 hover:bg-red-700' },
+  Pausado:   { titulo: 'Pausar registro',   aviso: 'No se cargará en las planillas hasta que lo reanude y sale de las planillas abiertas (también del aguinaldo o catorceavo abierto). No cuenta como cuota pagada.', boton: 'Sí, pausar',   color: 'bg-amber-600 hover:bg-amber-700' },
+  Cancelado: { titulo: 'Cancelar registro', aviso: 'Deja de cargarse para siempre (por ejemplo, si ya pagó el préstamo completo) y sale de las planillas abiertas. Se conserva el historial de lo ya pagado.', boton: 'Sí, cancelar', color: 'bg-red-600 hover:bg-red-700' },
   eliminar:  { titulo: 'Eliminar registro', aviso: 'Se borra por completo. Solo es posible si nunca se cargó en una planilla.', boton: 'Sí, eliminar', color: 'bg-red-600 hover:bg-red-700' },
 }
 
@@ -286,6 +328,7 @@ function formatDate(d) {
 }
 
 function frecuenciaTexto(r) {
+  if (esAnticipoReg(r)) return `Una vez · en ${r.aplica_en}`
   if (r.frecuencia === 'Quincenal') return 'Cada quincena'
   return r.quincena_mes === 1 ? 'Mensual · 1ª quinc.' : 'Mensual · 2ª quinc.'
 }
@@ -315,7 +358,7 @@ function estadoClass(estado) {
     <div class="flex flex-wrap items-center justify-between gap-3 mb-6">
       <div>
         <h2 class="text-xl font-bold text-slate-800">Ingresos/Deducciones</h2>
-        <p class="text-sm text-slate-500 mt-0.5">Préstamos, adelantos y bonos que se cargan solos en cada planilla</p>
+        <p class="text-sm text-slate-500 mt-0.5">Préstamos, adelantos y bonos que se cargan solos en cada planilla, y anticipos de aguinaldo/catorceavo</p>
       </div>
       <button
         v-if="authStore.puede('ingresos_deducciones.crear')"
@@ -342,6 +385,7 @@ function estadoClass(estado) {
         <option value="">Ingresos y deducciones</option>
         <option value="Deduccion">Solo deducciones</option>
         <option value="Ingreso">Solo ingresos</option>
+        <option value="Anticipo">Solo anticipos de aguinaldo/catorceavo</option>
       </select>
       <div class="flex gap-2">
         <select v-model="filtroEstado" @change="cargarDatos()" class="filtro flex-1">
@@ -396,19 +440,23 @@ function estadoClass(estado) {
               <td class="px-4 py-3">
                 <div class="flex items-center gap-2">
                   <span
-                    :class="r.tipo === 'Ingreso' ? 'bg-emerald-100 text-emerald-700' : 'bg-red-100 text-red-700'"
+                    :class="esAnticipoReg(r) ? 'bg-violet-100 text-violet-700' : r.tipo === 'Ingreso' ? 'bg-emerald-100 text-emerald-700' : 'bg-red-100 text-red-700'"
                     class="text-[10px] font-bold uppercase px-1.5 py-0.5 rounded"
-                  >{{ r.tipo === 'Ingreso' ? 'Ingreso' : 'Deducción' }}</span>
+                  >{{ esAnticipoReg(r) ? 'Anticipo' : r.tipo === 'Ingreso' ? 'Ingreso' : 'Deducción' }}</span>
                   <span class="text-slate-800">{{ r.concepto }}</span>
                 </div>
-                <p class="text-xs text-slate-400 mt-0.5">Columna: {{ NOMBRE_COLUMNA[r.columna] ?? r.columna }}</p>
+                <p v-if="esAnticipoReg(r)" class="text-xs text-slate-400 mt-0.5">Se descuenta en: {{ r.aplica_en }} (columna Anticipo)</p>
+                <p v-else class="text-xs text-slate-400 mt-0.5">Columna: {{ NOMBRE_COLUMNA[r.columna] ?? r.columna }}</p>
               </td>
               <td class="px-4 py-3 text-right font-semibold whitespace-nowrap" :class="r.tipo === 'Ingreso' ? 'text-emerald-700' : 'text-red-600'">
                 L {{ fmt(r.monto) }}
               </td>
               <td class="px-4 py-3 text-slate-600 whitespace-nowrap">{{ frecuenciaTexto(r) }}</td>
               <td class="px-4 py-3">
-                <template v-if="r.total_cuotas">
+                <span v-if="esAnticipoReg(r)" class="text-xs" :class="r.cuotas_pagadas ? 'text-blue-700' : r.aplicaciones_count ? 'text-amber-600' : 'text-slate-500'">
+                  {{ r.cuotas_pagadas ? 'Descontado' : r.aplicaciones_count ? `En ${r.aplica_en.toLowerCase()} abierto` : `Pendiente del ${r.aplica_en.toLowerCase()}` }}
+                </span>
+                <template v-else-if="r.total_cuotas">
                   <div class="flex justify-between text-xs text-slate-600 mb-1">
                     <span>{{ r.cuotas_pagadas }} de {{ r.total_cuotas }}</span>
                     <span class="text-slate-400">{{ porcentaje(r) }}%</span>
@@ -445,7 +493,7 @@ function estadoClass(estado) {
                     </button>
                   </template>
                   <button
-                    v-if="authStore.puede('ingresos_deducciones.eliminar') && r.aplicaciones_count === 0"
+                    v-if="authStore.puede('ingresos_deducciones.eliminar') && r.cuotas_pagadas === 0"
                     @click="pedirConfirmacion('eliminar', r)"
                     class="accion hover:text-red-600 hover:bg-red-50" title="Eliminar"
                   >
@@ -472,8 +520,11 @@ function estadoClass(estado) {
     </div>
 
     <p class="text-xs text-slate-400 mt-3">
-      Cada registro se carga solo al crear la planilla de la quincena que le toca. Si en una quincena quita el monto de la celda,
+      Cada registro se carga solo al crear la planilla de la quincena que le toca (o en la abierta, si ya existe); al pausarlo o
+      cancelarlo sale de las planillas abiertas. Si en una quincena quita el monto de la celda,
       esa cuota no cuenta como pagada y el plazo se corre una quincena.
+      Los anticipos de aguinaldo o catorceavo se descuentan completos en la columna Anticipo de esa planilla y quedan
+      «Completado» al cerrarla.
     </p>
   </div>
 
@@ -525,16 +576,32 @@ function estadoClass(estado) {
                 </li>
               </ul>
             </div>
-            <p v-if="bloqueado" class="text-xs text-slate-400 mt-1">Ya tiene cuotas en planillas: el empleado y el tipo no se pueden cambiar.</p>
+            <p v-if="bloqueado" class="text-xs text-slate-400 mt-1">Ya tiene cuotas en planillas: el empleado, el tipo y dónde se descuenta no se pueden cambiar.</p>
+          </div>
+
+          <!-- Dónde se descuenta -->
+          <div v-if="form.tipo === 'Deduccion'">
+            <label class="campo-label">¿Dónde se descuenta?</label>
+            <div class="grid grid-cols-3 gap-2">
+              <button
+                v-for="d in DESTINOS" :key="d.valor" type="button"
+                @click="elegirDestino(d.valor)" :disabled="bloqueado"
+                class="opcion disabled:cursor-not-allowed disabled:opacity-70"
+                :class="form.aplica_en === d.valor ? 'opcion-activa' : ''"
+              >{{ d.nombre }}</button>
+            </div>
+            <p v-if="esAnticipo" class="text-xs text-slate-400 mt-1">
+              Anticipo que ya se le dio al empleado: se le descuenta de su {{ form.aplica_en.toLowerCase() }}.
+            </p>
           </div>
 
           <!-- Concepto + columna -->
-          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div class="grid grid-cols-1 gap-4" :class="esAnticipo ? '' : 'sm:grid-cols-2'">
             <div>
               <label class="campo-label">Concepto <span class="text-red-500">*</span></label>
-              <input v-model="form.concepto" type="text" maxlength="50" :placeholder="form.tipo === 'Ingreso' ? 'Ej. Bono de puesto' : 'Ej. Préstamo, Adelanto'" class="campo" />
+              <input v-model="form.concepto" type="text" maxlength="50" :placeholder="form.tipo === 'Ingreso' ? 'Ej. Bono de puesto' : esAnticipo ? 'Ej. Anticipo de aguinaldo' : 'Ej. Préstamo, Adelanto'" class="campo" />
             </div>
-            <div>
+            <div v-if="!esAnticipo">
               <label class="campo-label">Columna en la planilla</label>
               <select v-model="form.columna" :disabled="columnasDelTipo.length === 1" class="campo disabled:bg-slate-100">
                 <option v-for="c in columnasDelTipo" :key="c.valor" :value="c.valor">{{ c.nombre }}</option>
@@ -542,6 +609,22 @@ function estadoClass(estado) {
             </div>
           </div>
 
+          <!-- Anticipo: solo monto y fecha -->
+          <template v-if="esAnticipo">
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label class="campo-label">Monto del anticipo (L) <span class="text-red-500">*</span></label>
+                <input v-model="form.monto" type="number" min="0.01" step="0.01" inputmode="decimal" placeholder="0.00" class="campo" />
+              </div>
+              <div>
+                <label class="campo-label">Fecha del anticipo <span class="text-red-500">*</span></label>
+                <input v-model="form.fecha_inicio" type="date" class="campo" />
+              </div>
+            </div>
+            <p v-if="resumenPlan" class="text-xs text-violet-700 bg-violet-50 border border-violet-100 rounded-lg px-3 py-2">{{ resumenPlan }}</p>
+          </template>
+
+          <template v-else>
           <!-- Monto + frecuencia -->
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
@@ -580,9 +663,11 @@ function estadoClass(estado) {
                 <input type="radio" v-model="form.con_cuotas" :value="false" class="sr-only" /> Sin fin
               </label>
             </div>
-            <div v-if="form.con_cuotas" class="mt-2 flex items-center gap-2">
-              <input v-model="form.total_cuotas" type="number" min="1" max="600" step="1" placeholder="Ej. 24" class="campo w-28" />
-              <span class="text-sm text-slate-500">{{ form.frecuencia === 'Quincenal' ? 'quincenas (24 = un año)' : 'meses' }}</span>
+            <div v-if="form.con_cuotas" class="mt-2 flex items-center gap-3">
+              <div class="w-28 shrink-0">
+                <input v-model="form.total_cuotas" type="number" min="1" max="600" step="1" placeholder="Ej. 24" class="campo" />
+              </div>
+              <span class="text-sm text-slate-500 whitespace-nowrap">{{ form.frecuencia === 'Quincenal' ? 'quincenas (24 = un año)' : 'meses' }}</span>
             </div>
             <p v-if="resumenPlan" class="text-xs text-blue-700 bg-blue-50 border border-blue-100 rounded-lg px-3 py-2 mt-2">{{ resumenPlan }}</p>
           </div>
@@ -593,6 +678,7 @@ function estadoClass(estado) {
             <input v-model="form.fecha_inicio" type="date" class="campo sm:w-1/2" />
             <p class="text-xs text-slate-400 mt-1">Se carga en las planillas con fecha igual o posterior.</p>
           </div>
+          </template>
           <div>
             <label class="campo-label">Observación</label>
             <textarea v-model="form.observacion" maxlength="200" rows="2" placeholder="Opcional" class="campo resize-none" />
@@ -626,17 +712,18 @@ function estadoClass(estado) {
           <p v-if="historial.registro.observacion" class="text-sm text-slate-600 bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 mb-4">{{ historial.registro.observacion }}</p>
           <p v-if="historial.cargando" class="text-sm text-slate-400 py-6 text-center">Cargando...</p>
           <p v-else-if="!historial.registro.aplicaciones?.length" class="text-sm text-slate-400 py-6 text-center">
-            Todavía no se ha cargado en ninguna planilla. Desde {{ formatDate(historial.registro.fecha_inicio) }}.
+            <template v-if="esAnticipoReg(historial.registro)">Anticipo del {{ formatDate(historial.registro.fecha_inicio) }}: se descontará al generar la planilla de {{ historial.registro.aplica_en }}.</template>
+            <template v-else>Todavía no se ha cargado en ninguna planilla. Desde {{ formatDate(historial.registro.fecha_inicio) }}.</template>
           </p>
           <ul v-else class="divide-y divide-slate-100">
             <li v-for="a in historial.registro.aplicaciones" :key="a.id" class="flex items-center justify-between gap-3 py-2.5 text-sm">
               <div class="min-w-0">
-                <p class="text-slate-800 truncate">{{ a.planilla?.nombre_planilla ?? '—' }}</p>
-                <p class="text-xs text-slate-400">{{ formatDate(a.planilla?.fecha_generada) }}</p>
+                <p class="text-slate-800 truncate">{{ a.planilla?.nombre_planilla ?? a.nombre_aguinaldo ?? '—' }}</p>
+                <p class="text-xs text-slate-400">{{ a.nombre_aguinaldo ? `Planilla de ${historial.registro.aplica_en}` : formatDate(a.planilla?.fecha_generada) }}</p>
               </div>
               <div class="text-right shrink-0">
                 <p class="font-medium text-slate-700">L {{ fmt(a.monto) }}</p>
-                <p :class="a.aplicada ? 'text-emerald-600' : 'text-amber-600'" class="text-xs">{{ a.aplicada ? 'Pagada' : 'Planilla abierta' }}</p>
+                <p :class="a.aplicada ? 'text-emerald-600' : 'text-amber-600'" class="text-xs">{{ a.aplicada ? (a.nombre_aguinaldo ? 'Descontado' : 'Pagada') : 'Planilla abierta' }}</p>
               </div>
             </li>
           </ul>
