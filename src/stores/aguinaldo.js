@@ -44,6 +44,12 @@ export const useAguinaldoStore = defineStore('aguinaldo', () => {
     return data
   }
 
+  // Salario de las quincenas de los últimos 6 meses de un fijo (promedio de salario).
+  async function fetchSalariosFijo(id) {
+    const { data } = await api.get(`/aguinaldo/fijos/${id}/salarios`)
+    return data
+  }
+
   // Quincenas usadas para el promedio de días de un extra (desglose tipo Excel).
   async function fetchQuincenasExtra(id) {
     const { data } = await api.get(`/aguinaldo/extras/${id}/quincenas`)
@@ -105,6 +111,6 @@ export const useAguinaldoStore = defineStore('aguinaldo', () => {
   return {
     lista, detalle, loading,
     fetchLista, fetchDetalle, crear,
-    updateFijo, updateExtra, quitarDelLote, fetchQuincenasExtra, cerrar, eliminar,
+    updateFijo, updateExtra, quitarDelLote, fetchQuincenasExtra, fetchSalariosFijo, cerrar, eliminar,
   }
 })

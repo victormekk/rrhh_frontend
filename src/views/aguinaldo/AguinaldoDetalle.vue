@@ -24,7 +24,7 @@ function formatDate(d) {
 
 // Modal
 const modal       = reactive({ open: false, tipo: '', registro: null })
-const modalForm   = reactive({ dias_trabajados: 0, anticipo: 0, dias_promedio: 0, antiguedad: 0, anticipos: 0, sin_promedio: false })
+const modalForm   = reactive({ dias_trabajados: 0, anticipo: 0, dias_promedio: 0, antiguedad: 0, anticipos: 0, sin_promedio: false, promedio_salario: false })
 const modalLoading = ref(false)
 
 const nombre = computed(() => decodeURIComponent(route.params.nombre))
@@ -81,7 +81,9 @@ function abrirModalFijo(r) {
   modal.registro = r
   modalForm.dias_trabajados = r.dias_trabajados
   modalForm.anticipo        = parseFloat(r.anticipo)
+  modalForm.promedio_salario = !!r.promedio_salario
   modal.open = true
+  if (r.promedio_salario) cargarSalarios(r)
 }
 
 function abrirModalExtra(r) {
@@ -97,8 +99,41 @@ function abrirModalExtra(r) {
 // ── Calculados en tiempo real (modal) ────────────────────────────
 const totalFijoCalc = computed(() => {
   if (modal.tipo !== 'fijo' || !modal.registro) return 0
-  const base = parseFloat(modal.registro.salario_base)
+  const base = salarioFijoModal.value ?? 0
   return Math.max(0, parseFloat(((base / 360) * modalForm.dias_trabajados - modalForm.anticipo).toFixed(2)))
+})
+
+// ── Promedio de salario de los últimos 6 meses (fijos con cambio de salario) ──
+const salarios = reactive({ open: false, loading: false, registro: null, data: null })
+
+async function cargarSalarios(r) {
+  Object.assign(salarios, { loading: true, registro: r, data: null })
+  try {
+    salarios.data = await store.fetchSalariosFijo(r.id)
+  } catch (err) {
+    salarios.open = false
+    modalForm.promedio_salario = !!r.promedio_salario
+    error(err.response?.data?.message ?? 'No se pudo cargar el salario de los últimos 6 meses.')
+  } finally {
+    salarios.loading = false
+  }
+}
+
+function verSalarios(r) {
+  salarios.open = true
+  cargarSalarios(r)
+}
+
+function alternarPromedioSalario() {
+  if (modalForm.promedio_salario && salarios.registro?.id !== modal.registro.id) cargarSalarios(modal.registro)
+}
+
+// Salario con el que se calcula en el modal: el promedio (si está marcado) o el que tenía.
+const salarioFijoModal = computed(() => {
+  const r = modal.registro
+  if (modal.tipo !== 'fijo' || !r) return null
+  if (!modalForm.promedio_salario) return parseFloat(r.salario_actual ?? r.salario_base)
+  return salarios.registro?.id === r.id && salarios.data ? salarios.data.promedio : null
 })
 
 // Mismas fórmulas que la planilla de Excel:
@@ -143,8 +178,9 @@ async function guardarModal() {
   try {
     if (modal.tipo === 'fijo') {
       await store.updateFijo(modal.registro.id, {
-        dias_trabajados: modalForm.dias_trabajados,
-        anticipo:        modalForm.anticipo,
+        dias_trabajados:  modalForm.dias_trabajados,
+        anticipo:         modalForm.anticipo,
+        promedio_salario: modalForm.promedio_salario,
       })
     } else {
       await store.updateExtra(modal.registro.id, {
@@ -186,7 +222,7 @@ async function confirmarQuitar() {
 // Al volver a la pestaña se traen los datos de nuevo (ej. un anticipo cancelado en
 // Ingresos/Deducciones), salvo con un modal abierto.
 useRefrescoAlVolver(() => store.fetchDetalle(nombre.value), {
-  ocupado: () => modal.open || modalLoading.value || showConfirmCerrar.value || cerrando.value || !!quitar.registro,
+  ocupado: () => modal.open || salarios.open || modalLoading.value || showConfirmCerrar.value || cerrando.value || !!quitar.registro,
 })
 
 function abrirConfirmCerrar() {
@@ -374,7 +410,14 @@ function fmt(val) {
                 <td class="px-4 py-2.5 text-center text-slate-600 text-xs">{{ f.cuenta ?? '—' }}</td>
                 <td class="px-4 py-2.5 text-slate-600 text-xs">{{ f.cargo ?? '—' }}</td>
                 <td class="px-4 py-2.5 text-center text-slate-600 text-xs">{{ formatDate(f.fecha_inicio) }}</td>
-                <td class="px-4 py-2.5 text-center text-slate-700 whitespace-nowrap">{{ fmt(f.salario_base) }}</td>
+                <td class="px-4 py-2.5 text-center text-slate-700 whitespace-nowrap">
+                  <button v-if="f.promedio_salario" type="button" @click="verSalarios(f)" class="text-blue-700 hover:underline"
+                    :title="`Promedio de los últimos 6 meses (salario actual ${fmt(f.salario_actual)}) · clic para ver el detalle`">
+                    {{ fmt(f.salario_base) }}
+                    <span class="block text-[10px] text-violet-600">promediado</span>
+                  </button>
+                  <template v-else>{{ fmt(f.salario_base) }}</template>
+                </td>
                 <td class="px-4 py-2.5 text-center text-slate-700">{{ f.dias_trabajados }}</td>
                 <td class="px-4 py-2.5 text-center text-amber-600 whitespace-nowrap" :title="programados(f.id_empleado).length ? `Desde Ingresos/Deducciones — ${textoProgramados(f.id_empleado)}` : null">
                   {{ fmt(f.anticipo) }}
@@ -650,6 +693,24 @@ function fmt(val) {
         <!-- Fijo form -->
         <template v-if="modal.tipo === 'fijo'">
           <div class="space-y-3">
+            <label class="flex items-start gap-2 cursor-pointer select-none">
+              <input v-model="modalForm.promedio_salario" @change="alternarPromedioSalario" type="checkbox" class="w-4 h-4 mt-0.5 rounded border-slate-300 text-blue-600" />
+              <span class="text-sm text-slate-700">
+                Promediar salario (últimos 6 meses)
+                <span class="block text-xs text-slate-400">Para quien tuvo un aumento en el período: se usa el promedio del salario de sus planillas.</span>
+              </span>
+            </label>
+            <div class="bg-slate-50 rounded-lg px-3 py-2 text-sm">
+              <span class="text-slate-500">Salario {{ modalForm.promedio_salario ? 'promedio' : 'mensual' }}:</span>
+              <span class="float-right font-medium text-slate-800">
+                <template v-if="salarioFijoModal != null">{{ fmt(salarioFijoModal) }}</template>
+                <template v-else>Calculando...</template>
+              </span>
+              <button v-if="modalForm.promedio_salario && salarios.data && salarios.registro?.id === modal.registro?.id"
+                type="button" @click="salarios.open = true" class="block text-xs text-blue-700 hover:underline mt-1">
+                Ver salario por quincena
+              </button>
+            </div>
             <div>
               <label class="label">Días Trabajados</label>
               <input v-model.number="modalForm.dias_trabajados" type="text" inputmode="numeric" pattern="[0-9]*" class="input" />
@@ -784,6 +845,53 @@ function fmt(val) {
 
         <div class="flex justify-end mt-4">
           <button type="button" @click="quincenas.open = false" class="px-4 py-2 text-sm border border-slate-300 rounded-lg hover:bg-slate-50 transition">Cerrar</button>
+        </div>
+      </div>
+    </div>
+  </Teleport>
+  <!-- ── Modal: salario de los últimos 6 meses (promedio de salario de un fijo) ── -->
+  <Teleport to="body">
+    <div v-if="salarios.open" class="fixed inset-0 z-[60] flex items-center justify-center bg-black/40 p-4" @click.self="salarios.open = false">
+      <div class="bg-white rounded-2xl shadow-xl w-full max-w-lg p-6 max-h-[90vh] flex flex-col">
+        <h3 class="text-base font-bold text-slate-800">
+          Promedio de salario — {{ salarios.registro?.nombres }} {{ salarios.registro?.apellidos }}
+        </h3>
+
+        <LoadingSpinner v-if="salarios.loading" />
+
+        <template v-else-if="salarios.data">
+          <p class="text-xs text-slate-500 mt-1 mb-3">
+            Salario mensual de cada quincena de los últimos 6 meses (diario × 30 de su planilla).
+            Las quincenas sin planilla todavía se cuentan con el salario actual.
+          </p>
+          <div class="overflow-y-auto border border-slate-200 rounded-lg">
+            <table class="w-full text-sm">
+              <thead class="sticky top-0 bg-slate-50 text-xs font-semibold text-slate-500 uppercase">
+                <tr>
+                  <th class="px-3 py-2 text-left">Quincena</th>
+                  <th class="px-3 py-2 text-right">Salario mensual</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr v-for="q in salarios.data.quincenas" :key="q.fecha" class="border-t border-slate-100">
+                  <td class="px-3 py-1.5 text-slate-700">{{ formatDate(q.fecha) }}</td>
+                  <td class="px-3 py-1.5 text-right text-slate-800">
+                    {{ fmt(q.salario) }}
+                    <span v-if="!q.de_planilla" class="block text-[10px] text-slate-400">sin planilla: salario actual</span>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <div class="bg-blue-50 rounded-lg p-3 text-sm mt-3 space-y-1">
+            <div><span class="text-slate-500">Salario actual:</span><span class="float-right font-medium">{{ fmt(salarios.data.salario_actual) }}</span></div>
+            <div><span class="text-slate-500">Quincenas:</span><span class="float-right font-medium">{{ salarios.data.quincenas.length }}</span></div>
+            <div><span class="text-slate-500">Salario promedio:</span><span class="float-right font-bold text-blue-700">{{ fmt(salarios.data.promedio) }}</span></div>
+          </div>
+        </template>
+
+        <div class="flex justify-end mt-4">
+          <button type="button" @click="salarios.open = false" class="px-4 py-2 text-sm border border-slate-300 rounded-lg hover:bg-slate-50 transition">Cerrar</button>
         </div>
       </div>
     </div>
