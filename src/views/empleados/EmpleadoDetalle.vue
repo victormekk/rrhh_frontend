@@ -282,43 +282,43 @@ function estadoClass(estado) {
         <div class="bg-white rounded-xl border border-gray-200 p-6">
           <h4 class="font-semibold text-slate-700 mb-4 text-sm uppercase tracking-wide">Datos Personales</h4>
           <dl class="space-y-3">
-            <div class="grid grid-cols-2 gap-2 text-sm">
+            <div class="grid grid-cols-[7.5rem_minmax(0,1fr)] sm:grid-cols-2 gap-2 text-sm [overflow-wrap:anywhere]">
               <dt class="text-slate-400">Sexo</dt>
               <dd class="text-slate-700 font-medium">{{ store.empleado.genero }}</dd>
             </div>
-            <div class="grid grid-cols-2 gap-2 text-sm">
+            <div class="grid grid-cols-[7.5rem_minmax(0,1fr)] sm:grid-cols-2 gap-2 text-sm [overflow-wrap:anywhere]">
               <dt class="text-slate-400">Nacimiento</dt>
               <dd class="text-slate-700 font-medium">{{ formatDate(store.empleado.fecha_nacimiento) }} ({{ store.empleado.edad }} años)</dd>
             </div>
-            <div class="grid grid-cols-2 gap-2 text-sm">
+            <div class="grid grid-cols-[7.5rem_minmax(0,1fr)] sm:grid-cols-2 gap-2 text-sm [overflow-wrap:anywhere]">
               <dt class="text-slate-400">Estado Civil</dt>
               <dd class="text-slate-700 font-medium">{{ store.empleado.estado_civil }}</dd>
             </div>
-            <div class="grid grid-cols-2 gap-2 text-sm">
+            <div class="grid grid-cols-[7.5rem_minmax(0,1fr)] sm:grid-cols-2 gap-2 text-sm [overflow-wrap:anywhere]">
               <dt class="text-slate-400">N° de Hijos</dt>
               <dd class="text-slate-700 font-medium">{{ store.empleado.num_hijos }}</dd>
             </div>
-            <div class="grid grid-cols-2 gap-2 text-sm">
+            <div class="grid grid-cols-[7.5rem_minmax(0,1fr)] sm:grid-cols-2 gap-2 text-sm [overflow-wrap:anywhere]">
               <dt class="text-slate-400">Tipo de Sangre</dt>
               <dd class="text-slate-700 font-medium">{{ store.empleado.tipo_sangre }}</dd>
             </div>
-            <div class="grid grid-cols-2 gap-2 text-sm">
+            <div class="grid grid-cols-[7.5rem_minmax(0,1fr)] sm:grid-cols-2 gap-2 text-sm [overflow-wrap:anywhere]">
               <dt class="text-slate-400">Nacionalidad</dt>
               <dd class="text-slate-700 font-medium">{{ store.empleado.nacionalidad }}</dd>
             </div>
-            <div class="grid grid-cols-2 gap-2 text-sm">
+            <div class="grid grid-cols-[7.5rem_minmax(0,1fr)] sm:grid-cols-2 gap-2 text-sm [overflow-wrap:anywhere]">
               <dt class="text-slate-400">Residencia</dt>
               <dd class="text-slate-700 font-medium">{{ store.empleado.residencia }}</dd>
             </div>
-            <div class="grid grid-cols-2 gap-2 text-sm">
+            <div class="grid grid-cols-[7.5rem_minmax(0,1fr)] sm:grid-cols-2 gap-2 text-sm [overflow-wrap:anywhere]">
               <dt class="text-slate-400">Teléfono</dt>
               <dd class="text-slate-700 font-medium">{{ store.empleado.telefono }}</dd>
             </div>
-            <div class="grid grid-cols-2 gap-2 text-sm">
+            <div class="grid grid-cols-[7.5rem_minmax(0,1fr)] sm:grid-cols-2 gap-2 text-sm [overflow-wrap:anywhere]">
               <dt class="text-slate-400">Correo</dt>
               <dd class="text-slate-700 font-medium">{{ store.empleado.correo ?? '—' }}</dd>
             </div>
-            <div class="grid grid-cols-2 gap-2 text-sm">
+            <div class="grid grid-cols-[7.5rem_minmax(0,1fr)] sm:grid-cols-2 gap-2 text-sm [overflow-wrap:anywhere]">
               <dt class="text-slate-400">Emergencia</dt>
               <dd class="text-slate-700 font-medium">{{ store.empleado.contacto_emergencia }}<span v-if="store.empleado.parentesco_emergencia"> ({{ store.empleado.parentesco_emergencia }})</span> · {{ store.empleado.telefono_emergencia }}</dd>
             </div>
@@ -329,35 +329,35 @@ function estadoClass(estado) {
         <div class="bg-white rounded-xl border border-gray-200 p-6">
           <h4 class="font-semibold text-slate-700 mb-4 text-sm uppercase tracking-wide">Información Laboral</h4>
           <dl class="space-y-3" v-if="store.empleado.informacion_laboral">
-            <div class="grid grid-cols-2 gap-2 text-sm">
+            <div class="grid grid-cols-[7.5rem_minmax(0,1fr)] sm:grid-cols-2 gap-2 text-sm [overflow-wrap:anywhere]">
               <dt class="text-slate-400">Tipo Contrato</dt>
               <dd class="text-slate-700 font-medium">{{ store.empleado.informacion_laboral.tipo_contrato }}</dd>
             </div>
-            <div class="grid grid-cols-2 gap-2 text-sm">
+            <div class="grid grid-cols-[7.5rem_minmax(0,1fr)] sm:grid-cols-2 gap-2 text-sm [overflow-wrap:anywhere]">
               <dt class="text-slate-400">Fecha Inicio</dt>
               <dd class="text-slate-700 font-medium">{{ formatDate(store.empleado.informacion_laboral.fecha_inicio) }}</dd>
             </div>
-            <div v-if="tiempoLaborando(store.empleado.informacion_laboral.fecha_inicio, fechaCeseVigente)" class="grid grid-cols-2 gap-2 text-sm">
+            <div v-if="tiempoLaborando(store.empleado.informacion_laboral.fecha_inicio, fechaCeseVigente)" class="grid grid-cols-[7.5rem_minmax(0,1fr)] sm:grid-cols-2 gap-2 text-sm [overflow-wrap:anywhere]">
               <dt class="text-slate-400">{{ fechaCeseVigente ? 'Tiempo laborado' : 'Tiempo laborando' }}</dt>
               <dd :class="fechaCeseVigente ? 'text-slate-700' : 'text-emerald-600'" class="font-medium">
                 {{ tiempoLaborando(store.empleado.informacion_laboral.fecha_inicio, fechaCeseVigente) }}
               </dd>
             </div>
             <template v-if="authStore.puede('salarios.ver')">
-            <div class="grid grid-cols-2 gap-2 text-sm">
+            <div class="grid grid-cols-[7.5rem_minmax(0,1fr)] sm:grid-cols-2 gap-2 text-sm [overflow-wrap:anywhere]">
               <dt class="text-slate-400">Salario Base</dt>
               <dd class="text-slate-700 font-bold text-base">{{ formatCurrency(store.empleado.informacion_laboral.salario_base, store.empleado.informacion_laboral.moneda) }}</dd>
             </div>
-            <div class="grid grid-cols-2 gap-2 text-sm">
+            <div class="grid grid-cols-[7.5rem_minmax(0,1fr)] sm:grid-cols-2 gap-2 text-sm [overflow-wrap:anywhere]">
               <dt class="text-slate-400">Quincenal</dt>
               <dd class="text-slate-700 font-medium">{{ formatCurrency(store.empleado.informacion_laboral.salario_quincenal, store.empleado.informacion_laboral.moneda) }}</dd>
             </div>
-            <div class="grid grid-cols-2 gap-2 text-sm">
+            <div class="grid grid-cols-[7.5rem_minmax(0,1fr)] sm:grid-cols-2 gap-2 text-sm [overflow-wrap:anywhere]">
               <dt class="text-slate-400">Diario</dt>
               <dd class="text-slate-700 font-medium">{{ formatCurrency(store.empleado.informacion_laboral.salario_diario, store.empleado.informacion_laboral.moneda) }}</dd>
             </div>
             </template>
-            <div class="grid grid-cols-2 gap-2 text-sm">
+            <div class="grid grid-cols-[7.5rem_minmax(0,1fr)] sm:grid-cols-2 gap-2 text-sm [overflow-wrap:anywhere]">
               <dt class="text-slate-400">Forma de Pago</dt>
               <dd class="text-slate-700 font-medium">
                 {{ store.empleado.informacion_laboral.forma_de_pago }}
@@ -370,15 +370,15 @@ function estadoClass(estado) {
                 </span>
               </dd>
             </div>
-            <div class="grid grid-cols-2 gap-2 text-sm">
+            <div class="grid grid-cols-[7.5rem_minmax(0,1fr)] sm:grid-cols-2 gap-2 text-sm [overflow-wrap:anywhere]">
               <dt class="text-slate-400">Banco</dt>
               <dd class="text-slate-700 font-medium">{{ store.empleado.informacion_laboral.banco?.nombre ?? '—' }}</dd>
             </div>
-            <div class="grid grid-cols-2 gap-2 text-sm">
+            <div class="grid grid-cols-[7.5rem_minmax(0,1fr)] sm:grid-cols-2 gap-2 text-sm [overflow-wrap:anywhere]">
               <dt class="text-slate-400">N° Cuenta</dt>
               <dd class="text-slate-700 font-medium font-mono">{{ store.empleado.informacion_laboral.num_cuenta ?? '—' }}</dd>
             </div>
-            <div v-if="store.empleado.informacion_laboral.fecha_cese" class="grid grid-cols-2 gap-2 text-sm">
+            <div v-if="store.empleado.informacion_laboral.fecha_cese" class="grid grid-cols-[7.5rem_minmax(0,1fr)] sm:grid-cols-2 gap-2 text-sm [overflow-wrap:anywhere]">
               <dt class="text-slate-400">Fecha Cese</dt>
               <dd class="text-red-600 font-medium">{{ formatDate(store.empleado.informacion_laboral.fecha_cese) }}</dd>
             </div>
