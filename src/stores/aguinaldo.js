@@ -61,6 +61,16 @@ export const useAguinaldoStore = defineStore('aguinaldo', () => {
     return data
   }
 
+  // Saca a un extra del lote (no se le paga): deja de salir en la tabla, los totales y los archivos.
+  async function quitarExtra(id) {
+    await api.delete(`/aguinaldo/extras/${id}`)
+    if (detalle.value) {
+      detalle.value.extras = detalle.value.extras.filter(r => r.id !== id)
+      detalle.value.totales_extras = calcTotalesExtras(detalle.value.extras)
+    }
+    success('Empleado sacado de la planilla.')
+  }
+
   async function cerrar(nombre) {
     const { data } = await api.post(`/aguinaldo/${encodeURIComponent(nombre)}/cerrar`)
     if (detalle.value) detalle.value.estado = 'Cerrado'
@@ -93,6 +103,6 @@ export const useAguinaldoStore = defineStore('aguinaldo', () => {
   return {
     lista, detalle, loading,
     fetchLista, fetchDetalle, crear,
-    updateFijo, updateExtra, fetchQuincenasExtra, cerrar, eliminar,
+    updateFijo, updateExtra, quitarExtra, fetchQuincenasExtra, cerrar, eliminar,
   }
 })

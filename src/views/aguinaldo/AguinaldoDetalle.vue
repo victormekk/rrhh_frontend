@@ -163,10 +163,25 @@ async function guardarModal() {
 // ── Cerrar aguinaldo ─────────────────────────────────────────────
 const showConfirmCerrar = ref(false)
 
+// ── Sacar a un extra de la planilla (ej. recién entró y su promediado no se paga) ──
+const quitar = reactive({ registro: null, loading: false })
+
+async function confirmarQuitar() {
+  quitar.loading = true
+  try {
+    await store.quitarExtra(quitar.registro.id)
+    quitar.registro = null
+  } catch (e) {
+    error(e.response?.data?.message ?? 'Ocurrió un error. Intenta de nuevo.')
+  } finally {
+    quitar.loading = false
+  }
+}
+
 // Al volver a la pestaña se traen los datos de nuevo (ej. un anticipo cancelado en
 // Ingresos/Deducciones), salvo con un modal abierto.
 useRefrescoAlVolver(() => store.fetchDetalle(nombre.value), {
-  ocupado: () => modal.open || modalLoading.value || showConfirmCerrar.value || cerrando.value,
+  ocupado: () => modal.open || modalLoading.value || showConfirmCerrar.value || cerrando.value || !!quitar.registro,
 })
 
 function abrirConfirmCerrar() {
@@ -417,7 +432,7 @@ function fmt(val) {
                 <th class="px-4 py-3 text-center" title="Promedio mensual de días trabajados (clic para ver las quincenas)">Días Prom.</th>
                 <th class="px-4 py-3 text-center">Anticipos</th>
                 <th class="px-4 py-3 text-center">Total</th>
-                <th v-if="editable" class="px-4 py-3 text-center">Editar</th>
+                <th v-if="editable" class="px-4 py-3 text-center">Acciones</th>
               </tr>
             </thead>
             <tbody v-for="grupo in gruposExtras" :key="grupo.departamento">
@@ -445,10 +460,15 @@ function fmt(val) {
                   <span v-if="programados(e.id_empleado).length" class="block text-[10px] text-violet-600">programado</span>
                 </td>
                 <td class="px-4 py-2.5 text-center font-semibold text-slate-800 whitespace-nowrap">{{ fmt(e.total_aguinaldo) }}</td>
-                <td v-if="editable" class="px-4 py-2.5 text-center">
+                <td v-if="editable" class="px-4 py-2.5 text-center whitespace-nowrap">
                   <button @click="abrirModalExtra(e)" class="p-1.5 text-slate-400 hover:text-blue-600 hover:bg-blue-50 rounded transition" title="Editar">
                     <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" class="w-4 h-4">
                       <path stroke-linecap="round" stroke-linejoin="round" d="M16.862 4.487l1.687-1.688a1.875 1.875 0 112.652 2.652L10.582 16.07a4.5 4.5 0 01-1.897 1.13L6 18l.8-2.685a4.5 4.5 0 011.13-1.897l8.932-8.931zm0 0L19.5 7.125" />
+                    </svg>
+                  </button>
+                  <button @click="quitar.registro = e" class="p-1.5 ml-1 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded transition" title="Sacar de la planilla">
+                    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" class="w-4 h-4">
+                      <path stroke-linecap="round" stroke-linejoin="round" d="M6 18 18 6M6 6l12 12" />
                     </svg>
                   </button>
                 </td>
@@ -479,6 +499,68 @@ function fmt(val) {
       </div>
     </template>
   </div>
+
+  <!-- Modal confirmación sacar extra de la planilla -->
+  <Teleport to="body">
+    <div
+      v-if="quitar.registro"
+      class="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm p-4"
+      @click.self="!quitar.loading && (quitar.registro = null)"
+    >
+      <div class="bg-white rounded-2xl shadow-xl w-full max-w-md p-6 space-y-4">
+        <div class="flex items-center gap-3">
+          <div class="w-10 h-10 rounded-full bg-red-100 flex items-center justify-center flex-shrink-0">
+            <svg class="w-5 h-5 text-red-600" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M22 10.5h-6m-2.25-4.125a3.375 3.375 0 11-6.75 0 3.375 3.375 0 016.75 0zM4 19.235v-.11a6.375 6.375 0 0112.75 0v.109A12.318 12.318 0 0110.374 21c-2.331 0-4.512-.645-6.374-1.766z" />
+            </svg>
+          </div>
+          <div>
+            <h3 class="text-base font-bold text-slate-800">Sacar de la planilla</h3>
+            <p class="text-xs text-slate-500 mt-0.5">¿Estás seguro que quieres sacarlo de la planilla?</p>
+          </div>
+        </div>
+
+        <div class="bg-slate-50 rounded-xl border border-slate-200 px-4 py-3 text-sm space-y-1.5">
+          <div class="flex justify-between items-center gap-3">
+            <span class="text-slate-500">Empleado</span>
+            <span class="font-semibold text-slate-800 text-right">{{ quitar.registro.nombres }} {{ quitar.registro.apellidos }}</span>
+          </div>
+          <div class="flex justify-between items-center">
+            <span class="text-slate-500">Total</span>
+            <span class="font-semibold text-slate-800">{{ fmt(quitar.registro.total_aguinaldo) }}</span>
+          </div>
+        </div>
+
+        <p class="text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
+          No se le pagará en esta planilla: ya no saldrá en la tabla, los totales ni los archivos de Excel/PDF.
+          <template v-if="programados(quitar.registro.id_empleado).length"> Sus anticipos programados quedan pendientes para la próxima.</template>
+        </p>
+
+        <div class="flex justify-end gap-3 pt-1">
+          <button
+            type="button"
+            @click="quitar.registro = null"
+            :disabled="quitar.loading"
+            class="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg border border-slate-300 text-sm text-slate-700 hover:bg-slate-50 transition-colors disabled:opacity-60"
+          >
+            Cancelar
+          </button>
+          <button
+            type="button"
+            @click="confirmarQuitar"
+            :disabled="quitar.loading"
+            class="inline-flex items-center gap-1.5 px-5 py-2 rounded-lg bg-red-600 hover:bg-red-700 disabled:opacity-60 text-white text-sm font-semibold transition-colors"
+          >
+            <svg v-if="quitar.loading" class="w-4 h-4 animate-spin" fill="none" viewBox="0 0 24 24">
+              <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"/>
+              <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8z"/>
+            </svg>
+            {{ quitar.loading ? 'Sacando...' : 'Sí, sacarlo' }}
+          </button>
+        </div>
+      </div>
+    </div>
+  </Teleport>
 
   <!-- Modal confirmación cerrar aguinaldo -->
   <Teleport to="body">
