@@ -23,6 +23,8 @@ function cortePorConcepto(concepto) {
   return concepto === 'Catorceavo' ? `${anio}-06-30` : `${anio}-12-31`
 }
 
+// Filtros que tenía la lista: se conservan al volver (o al pasar al detalle y volver).
+const filtrosLista = { concepto: route.query.concepto, tipo: route.query.tipo }
 const conceptoInicial = route.query.concepto === 'Catorceavo' ? 'Catorceavo' : 'Aguinaldo'
 
 const form = reactive({
@@ -59,7 +61,7 @@ async function submit() {
   loading.value = true
   try {
     await store.crear({ ...form })
-    router.push(`/aguinaldo/${encodeURIComponent(form.nombre_aguinaldo)}`)
+    router.push({ path: `/aguinaldo/${encodeURIComponent(form.nombre_aguinaldo)}`, query: filtrosLista })
   } catch (e) {
     const errs = e.response?.data?.errors
     error.value = errs
@@ -75,7 +77,7 @@ async function submit() {
   <div class="max-w-2xl">
     <!-- Header -->
     <div class="flex items-center gap-3 mb-6">
-      <button @click="router.push('/aguinaldo')" class="text-slate-400 hover:text-slate-600 transition">
+      <button @click="router.push({ path: '/aguinaldo', query: filtrosLista })" class="text-slate-400 hover:text-slate-600 transition">
         <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" class="w-5 h-5">
           <path stroke-linecap="round" stroke-linejoin="round" d="M10.5 19.5L3 12m0 0l7.5-7.5M3 12h18" />
         </svg>
@@ -186,7 +188,7 @@ async function submit() {
         </div>
 
         <div class="flex justify-end gap-3 pt-2">
-          <button type="button" @click="router.push('/aguinaldo')" class="px-5 py-2.5 text-sm border border-slate-300 rounded-lg hover:bg-slate-50 transition">
+          <button type="button" @click="router.push({ path: '/aguinaldo', query: filtrosLista })" class="px-5 py-2.5 text-sm border border-slate-300 rounded-lg hover:bg-slate-50 transition">
             Cancelar
           </button>
           <button

@@ -28,8 +28,11 @@ const listaFiltrada = computed(() =>
   )
 )
 
+// Los filtros viajan en la URL para que al volver de Crear o del detalle la lista quede igual.
+const filtrosQuery = () => ({ concepto: filtroConcepto.value || undefined, tipo: filtroTipo.value || undefined })
+
 function generar() {
-  router.push({ path: '/aguinaldo/crear', query: { concepto: filtroConcepto.value || undefined, tipo: filtroTipo.value || undefined } })
+  router.push({ path: '/aguinaldo/crear', query: filtrosQuery() })
 }
 
 onMounted(() => store.fetchLista())
@@ -178,7 +181,7 @@ function formatDate(d) {
               <td class="px-4 py-3">
                 <div class="flex items-center justify-end gap-1">
                   <button
-                    @click="router.push(`/aguinaldo/${encodeURIComponent(a.nombre_aguinaldo)}`)"
+                    @click="router.push({ path: `/aguinaldo/${encodeURIComponent(a.nombre_aguinaldo)}`, query: filtrosQuery() })"
                     class="p-1.5 text-slate-400 hover:text-blue-600 hover:bg-blue-50 rounded transition"
                     title="Ver detalle"
                   >
