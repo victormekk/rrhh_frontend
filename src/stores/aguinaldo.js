@@ -61,12 +61,14 @@ export const useAguinaldoStore = defineStore('aguinaldo', () => {
     return data
   }
 
-  // Saca a un extra del lote (no se le paga): deja de salir en la tabla, los totales y los archivos.
-  async function quitarExtra(id) {
-    await api.delete(`/aguinaldo/extras/${id}`)
+  // Saca a un empleado del lote (no se le paga): deja de salir en la tabla, los totales y los archivos.
+  // tipo: 'fijos' | 'extras'
+  async function quitarDelLote(tipo, id) {
+    await api.delete(`/aguinaldo/${tipo}/${id}`)
     if (detalle.value) {
-      detalle.value.extras = detalle.value.extras.filter(r => r.id !== id)
-      detalle.value.totales_extras = calcTotalesExtras(detalle.value.extras)
+      detalle.value[tipo] = detalle.value[tipo].filter(r => r.id !== id)
+      if (tipo === 'fijos') detalle.value.totales_fijos = calcTotalesFijos(detalle.value.fijos)
+      else detalle.value.totales_extras = calcTotalesExtras(detalle.value.extras)
     }
     success('Empleado sacado de la planilla.')
   }
@@ -103,6 +105,6 @@ export const useAguinaldoStore = defineStore('aguinaldo', () => {
   return {
     lista, detalle, loading,
     fetchLista, fetchDetalle, crear,
-    updateFijo, updateExtra, quitarExtra, fetchQuincenasExtra, cerrar, eliminar,
+    updateFijo, updateExtra, quitarDelLote, fetchQuincenasExtra, cerrar, eliminar,
   }
 })
