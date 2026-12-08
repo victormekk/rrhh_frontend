@@ -343,6 +343,7 @@ function estadoClass(estado) {
                 {{ tiempoLaborando(store.empleado.informacion_laboral.fecha_inicio, fechaCeseVigente) }}
               </dd>
             </div>
+            <template v-if="store.empleado.informacion_laboral.tipo_contrato !== 'Ejecutivo'">
             <template v-if="authStore.puede('salarios.ver')">
             <div class="grid grid-cols-[7.5rem_minmax(0,1fr)] sm:grid-cols-2 gap-2 text-sm [overflow-wrap:anywhere]">
               <dt class="text-slate-400">Salario Base</dt>
@@ -378,6 +379,10 @@ function estadoClass(estado) {
               <dt class="text-slate-400">N° Cuenta</dt>
               <dd class="text-slate-700 font-medium font-mono">{{ store.empleado.informacion_laboral.num_cuenta ?? '—' }}</dd>
             </div>
+            </template>
+            <p v-else class="text-xs text-violet-700 bg-violet-50 rounded-lg px-3 py-2">
+              Ejecutivo: no aparece en planillas, aguinaldo ni catorceavo.
+            </p>
             <div v-if="store.empleado.informacion_laboral.fecha_cese" class="grid grid-cols-[7.5rem_minmax(0,1fr)] sm:grid-cols-2 gap-2 text-sm [overflow-wrap:anywhere]">
               <dt class="text-slate-400">Fecha Cese</dt>
               <dd class="text-red-600 font-medium">{{ formatDate(store.empleado.informacion_laboral.fecha_cese) }}</dd>

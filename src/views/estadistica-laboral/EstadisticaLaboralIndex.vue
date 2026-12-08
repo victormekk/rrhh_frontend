@@ -218,6 +218,7 @@ function tipoBadge(tipo) {
             <option value="">Todos</option>
             <option value="Fijo">Fijo</option>
             <option value="Extra">Extra</option>
+            <option value="Ejecutivo">Ejecutivo</option>
           </select>
         </div>
         <div>

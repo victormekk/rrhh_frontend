@@ -91,6 +91,7 @@ async function guardar() {
               <option value="" disabled>Seleccionar</option>
               <option>Fijo</option>
               <option>Extra</option>
+              <option>Ejecutivo</option>
             </select>
           </div>
         </div>

@@ -18,6 +18,7 @@ const isEdit        = computed(() => !!route.params.id)
 // Sin el permiso "Ver salarios" no se muestran los salarios al editar; el backend
 // conserva el salario que ya tenía. Al crear un empleado sí se escribe su salario.
 const authStore     = useAuthStore()
+const esEjecutivo = computed(() => form.tipo_contrato === 'Ejecutivo')
 const muestraSalario = computed(() => !isEdit.value || authStore.puede('salarios.ver'))
 const loading       = ref(false)   // spinner del botón Guardar
 const formLoading   = ref(true)    // spinner mientras carga datos iniciales
@@ -486,12 +487,23 @@ function salariosCalculados() {
               <option value="">Seleccionar</option>
               <option>Fijo</option>
               <option>Extra</option>
+              <option>Ejecutivo</option>
             </select>
           </div>
           <div>
             <label class="label">Fecha de Inicio <span class="text-red-500">*</span></label>
             <input v-model="form.fecha_inicio" type="date" required class="input" />
           </div>
+
+          <!-- Ejecutivos (jefes, chef...): tienen su propia planilla fuera del sistema -->
+          <div v-if="esEjecutivo" class="sm:col-span-2 lg:col-span-3">
+            <p class="text-xs rounded-lg px-3 py-2 border bg-violet-50 border-violet-200 text-violet-700">
+              No aparece en planillas, aguinaldo ni catorceavo, y no se le guarda salario.
+              Queda registrado solo para tenerlo en el sistema (por ejemplo, en la lista de cumpleaños).
+            </p>
+          </div>
+
+          <template v-if="!esEjecutivo">
           <div>
             <label class="label">Moneda <span class="text-red-500">*</span></label>
             <select v-model="form.moneda" required class="input">
@@ -587,6 +599,7 @@ function salariosCalculados() {
               <span>{{ avisoPago.texto }}</span>
             </p>
           </div>
+          </template>
 
           <!-- Solo edición: estado del contrato. La baja y el reintegro se hacen desde la ficha
                o la lista de empleados, para que el motivo quede en el historial laboral. -->

@@ -113,6 +113,7 @@ function formatCurrency(val) {
         <option value="">Todas las modalidades</option>
         <option value="Fijo">Fijos</option>
         <option value="Extra">Extras</option>
+        <option value="Ejecutivo">Ejecutivos</option>
       </select>
 
       <select v-model="filtroEstado" @change="cargarDatos" class="border border-slate-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500">
